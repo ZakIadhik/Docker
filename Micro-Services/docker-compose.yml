@@ -1,0 +1,116 @@
+services:
+  identity-postgres:
+    image: postgres:16
+    container_name: identity-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: identity_user
+      POSTGRES_PASSWORD: identity_pass
+      POSTGRES_DB: identity_db
+    volumes:
+      - identity_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    networks:
+      - ms_network
+
+  domain2-postgres:
+    image: postgres:16
+    container_name: domain2-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: domain2_user
+      POSTGRES_PASSWORD: domain2_pass
+      POSTGRES_DB: domain2_db
+    volumes:
+      - domain2_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    networks:
+      - ms_network
+
+  mongo:
+    image: mongo:7
+    container_name: domain1-mongo
+    restart: always
+    environment:
+      MONGO_INITDB_DATABASE: domain1_db
+    volumes:
+      - domain1_mongo_data:/data/db
+    ports:
+      - "27017:27017"
+    networks:
+      - ms_network
+
+  redis:
+    image: redis:7
+    container_name: domain2-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - ms_network
+
+  ms-identity:
+    build:
+      context: ./ms-identity
+      dockerfile: Dockerfile
+    container_name: ms-identity
+    restart: always
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: "Development"
+      CONNECTION_STRING: "Host=identity-postgres;Port=5432;Database=identity_db;Username=identity_user;Password=identity_pass"
+    depends_on:
+      - identity-postgres
+    ports:
+      - "5001:8080"
+    networks:
+      - ms_network
+
+  domain_1:
+    build:
+      context: ./domain_1
+      dockerfile: Dockerfile
+    container_name: domain_1
+    restart: always
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: "Development"
+      MONGO_CONNECTION_STRING: "mongodb://mongo:27017"
+      MONGO_DATABASE: "domain1_db"
+    depends_on:
+      - mongo
+    ports:
+      - "5002:8080"
+    networks:
+      - ms_network
+
+  domain_2:
+    build:
+      context: ./domain_2
+      dockerfile: Dockerfile
+    container_name: domain_2
+    restart: always
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: "Development"
+      DB_CONNECTION_STRING: "Host=domain2-postgres;Port=5432;Database=domain2_db;Username=domain2_user;Password=domain2_pass"
+      REDIS_CONNECTION_STRING: "redis:6379"
+      CACHE_TTL_SECONDS: "60"
+    depends_on:
+      - redis
+      - domain2-postgres
+    ports:
+      - "5003:8080"
+    networks:
+      - ms_network
+
+networks:
+  ms_network:
+    driver: bridge
+
+volumes:
+  identity_postgres_data:
+  domain2_postgres_data:
+  domain1_mongo_data:
